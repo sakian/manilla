@@ -194,6 +194,23 @@ describe('pairing a shipment with its charge', () => {
     assert.deepEqual(pairShipments([shipment('s1')], [charge('c1', '2026-12-07')]), []);
   });
 
+  test('the same items bought twice that week go on the charges in date order', () => {
+    const soap = [{ name: 'Dish soap', quantity: 1, priceCents: 1234 }];
+    const twice = [
+      { ...shipment('s2', 1234, '2026-12-01'), items: soap },
+      { ...shipment('s1'), items: soap },
+    ];
+    assert.deepEqual(pairShipments(twice, [charge('c2', '2026-12-02'), charge('c1')]), [
+      { shipmentId: 's1', ledger: 'home', transactionId: 'c1' },
+      { shipmentId: 's2', ledger: 'home', transactionId: 'c2' },
+    ]);
+
+    const hose = [{ name: 'Garden hose', quantity: 1, priceCents: 1234 }];
+    assert.deepEqual(pairShipments([twice[0]!, { ...twice[1]!, items: hose }], [charge('c1'), charge('c2', '2026-12-02')]), [], 'different items');
+    assert.deepEqual(pairShipments(twice, [charge('c1'), charge('c2', '2026-12-02'), charge('c3', '2026-12-01')]), [], 'a third charge');
+    assert.deepEqual(pairShipments(twice.map(({ items, ...rest }) => rest), [charge('c1'), charge('c2', '2026-12-02')]), [], 'items unknown');
+  });
+
   test("the day it was bought counts over the day it posted", () => {
     assert.equal(pairShipments([shipment('s1')], [charge('c1', '2026-12-09', -1234, '2026-11-29')]).length, 1);
   });
