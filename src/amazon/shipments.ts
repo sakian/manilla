@@ -10,7 +10,8 @@
  * Matching is strict, the same way transfer pairing is: the exact amount, a few
  * days either side, and only when the shipment has one possible charge and
  * that charge has one possible shipment. Two $15.99 shipments in one week stay
- * unmatched rather than risk each landing on the other's charge.
+ * unmatched rather than risk each landing on the other's charge, unless they
+ * were the very same items, when either way round puts the right items on both.
  */
 
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
@@ -54,7 +55,7 @@ export async function recordShipments(home: Database, emails: ShippingEmail[]): 
   return result;
 }
 
-export type ShipmentToMatch = { id: string; shippedOn: string; totalCents: number };
+export type ShipmentToMatch = { id: string; shippedOn: string; totalCents: number; items?: PurchasedItem[] };
 export type Charge = {
   ledger: string;
   id: string;
@@ -73,7 +74,14 @@ function fits(shipment: ShipmentToMatch, charge: Charge): boolean {
   );
 }
 
-/** Each shipment with its charge, where each has exactly one candidate in the other. */
+/**
+ * Each shipment with its charge, where each has exactly one candidate in the
+ * other. Then, for shipments and charges that could only be each other's but
+ * not one to one (the same thing bought twice in a week), pair them in date
+ * order, as long as every shipment in the group is the same items and there
+ * are as many charges as shipments. Which charge gets which can still be
+ * wrong, but what was bought is right either way.
+ */
 export function pairShipments(shipments: ShipmentToMatch[], charges: Charge[]): Pair[] {
   const pairs: Pair[] = [];
   for (const shipment of shipments) {
@@ -83,6 +91,44 @@ export function pairShipments(shipments: ShipmentToMatch[], charges: Charge[]): 
     const rivals = shipments.filter((other) => fits(other, charge));
     if (rivals.length !== 1) continue;
     pairs.push({ shipmentId: shipment.id, ledger: charge.ledger, transactionId: charge.id });
+  }
+  return [...pairs, ...pairIdenticalShipments(shipments.filter((shipment) => !pairs.some((pair) => pair.shipmentId === shipment.id)), charges)];
+}
+
+function pairIdenticalShipments(shipments: ShipmentToMatch[], charges: Charge[]): Pair[] {
+  const chargeKey = (charge: Charge) => `${charge.ledger}:${charge.id}`;
+  // Everything reachable from one shipment through charges it fits, and back.
+  const seen = new Set<string>();
+  const pairs: Pair[] = [];
+  for (const start of shipments) {
+    if (seen.has(start.id)) continue;
+    const group: ShipmentToMatch[] = [];
+    const groupCharges = new Map<string, Charge>();
+    const queue = [start];
+    seen.add(start.id);
+    while (queue.length > 0) {
+      const shipment = queue.pop()!;
+      group.push(shipment);
+      for (const charge of charges.filter((charge) => fits(shipment, charge))) {
+        if (groupCharges.has(chargeKey(charge))) continue;
+        groupCharges.set(chargeKey(charge), charge);
+        for (const other of shipments.filter((other) => !seen.has(other.id) && fits(other, charge))) {
+          seen.add(other.id);
+          queue.push(other);
+        }
+      }
+    }
+
+    if (group.length < 2 || groupCharges.size !== group.length) continue;
+    const items = group.map((shipment) => (shipment.items ? JSON.stringify(shipment.items) : null));
+    if (items[0] === null || items.some((list) => list !== items[0])) continue;
+
+    const byShipped = [...group].sort((a, b) => a.shippedOn.localeCompare(b.shippedOn) || a.id.localeCompare(b.id));
+    const dayOf = (charge: Charge) => charge.purchasedOn ?? charge.date;
+    const byCharged = [...groupCharges.values()].sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.id.localeCompare(b.id));
+    // In date order every pair still has to fit, or the group is left alone.
+    if (!byShipped.every((shipment, at) => fits(shipment, byCharged[at]!))) continue;
+    byShipped.forEach((shipment, at) => pairs.push({ shipmentId: shipment.id, ledger: byCharged[at]!.ledger, transactionId: byCharged[at]!.id }));
   }
   return pairs;
 }
