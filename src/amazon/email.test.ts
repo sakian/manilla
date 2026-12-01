@@ -141,6 +141,23 @@ describe("reading Amazon's shipping emails (CA-10)", () => {
     assert.equal(readShippingEmail(email({ sentAt: 'yesterday' })).ok, false, 'no date');
   });
 
+  test("an amount printed from a float is read to the cent, and nothing past it is guessed", () => {
+    const totalOf = (total: string) => {
+      const read = readShippingEmail(email({ raw: rawEmail(shippedText({ total })) }));
+      return read.ok ? read.shipment.totalCents : null;
+    };
+    assert.equal(totalOf('36.139999999999997'), 3614);
+    assert.equal(totalOf('36.140000000000002'), 3614);
+    assert.equal(totalOf('36.1'), 3610);
+    assert.equal(totalOf('36'), 3600);
+    assert.equal(totalOf('36.145'), null);
+
+    const items = shippedText({ items: [['Kitchen Timer Magnetic Digital 2-Pack', 1, '7.249999999999999']] });
+    const read = readShippingEmail(email({ raw: rawEmail(items) }));
+    assert.ok(read.ok);
+    assert.equal(read.shipment.items[0]!.priceCents, 725);
+  });
+
   test('a total over a thousand dollars keeps its thousands', () => {
     const read = readShippingEmail(email({ raw: rawEmail(shippedText({ total: '1,234.56' })) }));
     assert.ok(read.ok);

@@ -43,12 +43,24 @@ export type ReadShipment = { ok: true; shipment: Shipment } | { ok: false; reaso
 
 const SENDER = /shipment-tracking@amazon\.ca\b/i;
 const ORDER = /^Order #[ \t]*\n[ \t]*(\d{3}-\d{7}-\d{7})[ \t]*$/gm;
-const ITEM = /^\* (.+)\n[ \t]*Quantity: (\d+)[ \t]*\n[ \t]*([\d,]+\.\d{2}) CAD[ \t]*$/gm;
-const TOTAL = /^Total[ \t]*\n[ \t]*([\d,]+\.\d{2}) CAD[ \t]*$/gm;
+const ITEM = /^\* (.+)\n[ \t]*Quantity: (\d+)[ \t]*\n[ \t]*([\d,]+(?:\.\d+)?) CAD[ \t]*$/gm;
+const TOTAL = /^Total[ \t]*\n[ \t]*([\d,]+(?:\.\d+)?) CAD[ \t]*$/gm;
 
+/**
+ * Amazon sometimes prints an amount straight from a floating-point number:
+ * "21.459999999999997" for 21.46, "10.1" for 10.10. Digits past the cent are
+ * only taken as that noise when they're a long run of 0s or 9s, worked on the
+ * digit string so no float gets near it. Anything else (like "21.455") is
+ * refused rather than rounded.
+ */
 function cents(text: string): number | null {
-  const parsed = parseAmount(text);
-  return parsed.warning ? null : parsed.cents;
+  const [whole, fraction = ''] = text.split('.');
+  const kept = fraction.slice(0, 2).padEnd(2, '0');
+  const rest = fraction.slice(2);
+  const carry = rest === '' || /^0{6,}\d{0,3}$/.test(rest) ? 0 : /^9{6,}\d{0,3}$/.test(rest) ? 1 : null;
+  if (carry === null) return null;
+  const parsed = parseAmount(`${whole}.${kept}`);
+  return parsed.warning ? null : parsed.cents + carry;
 }
 
 export function readShippingEmail(email: ShippingEmail): ReadShipment {
