@@ -3376,6 +3376,21 @@ details[open] > summary > .group-summary::before {
   overflow-wrap: anywhere;
 }
 
+.queue-items {
+  flex-basis: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.queue-items > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Where one account's rows end and the next's begin. */
 .queue-account {
   display: flex;

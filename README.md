@@ -185,7 +185,8 @@ src/
     pipeline.ts         rules -> history -> AI, with confidence bands (CA-7)
 spikes/                 runnable investigations; see docs/measurements.md
 deploy/                 Tailscale serve configs (tailnet; tailnet plus Funnel), an Nginx fallback,
-                        and the systemd unit that starts it after a reboot
+                        the systemd unit that starts it after a reboot, and the Gmail script
+                        that sends Amazon's shipping emails
 docs/                   requirements, design decisions, measurements
 data/samples/           synthetic fixtures, safe to commit
 data/private/           your real exports - gitignored
@@ -380,6 +381,14 @@ What changes once it is public:
   instead of once a day, with a notification after each sync that brings news.
   The route takes no session; a request is acted on only if Plaid's signature
   over it checks out, and the most it can start is a sync.
+- **Amazon charges can say what was bought.** A Google Apps Script in your
+  Gmail sends Amazon.ca's shipping emails to `/api/amazon/emails`, and each
+  item list lands on the card charge with the same amount. Setup is in the
+  comment at the top of `deploy/amazon-emails.gs`. The route takes a shared
+  secret (`AMAZON_EMAIL_SECRET`) rather than a session, and the most a post can
+  do is put item names on an Amazon charge of exactly the same amount. Item
+  names go to the AI layer with the charge, which Settings lists under what is
+  sent.
 - **The health check is not there.** `/api/health` answers Docker and the
   tailnet; over Funnel it is a 404, so whether the books balance is nobody
   else's business.

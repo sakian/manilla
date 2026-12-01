@@ -15,7 +15,7 @@
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database } from '../../db/client.ts';
-import { transactionExternalIds, transactionMessages, transactions } from '../../db/schema.ts';
+import { purchaseItems, transactionExternalIds, transactionMessages, transactions } from '../../db/schema.ts';
 
 export class DuplicateError extends Error {}
 
@@ -109,7 +109,8 @@ export async function duplicateCandidates(
  * Its bank ids move to the one kept, so neither source brings it in again, and
  * so does anything written about it. Then it's deleted: it was never money of
  * its own, and the audit trail records who removed it (NF-2). The kept
- * transaction is left as it is, envelope and all.
+ * transaction is left as it is, envelope and all, gaining only what was
+ * bought if the duplicate knew and it didn't.
  */
 export async function mergeDuplicate(
   db: Database,
@@ -159,6 +160,16 @@ export async function mergeDuplicate(
       .update(transactionMessages)
       .set({ transactionId: keepId })
       .where(eq(transactionMessages.transactionId, duplicateId));
+    // What was bought goes too (CA-10), unless the kept one already says.
+    await tx
+      .update(purchaseItems)
+      .set({ transactionId: keepId })
+      .where(
+        and(
+          eq(purchaseItems.transactionId, duplicateId),
+          sql`not exists (select 1 from purchase_items kept where kept.transaction_id = ${keepId})`,
+        ),
+      );
     await tx.delete(transactions).where(eq(transactions.id, duplicateId));
   });
 }

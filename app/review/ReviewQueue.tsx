@@ -94,6 +94,9 @@ type Decision = {
 const UNDECIDED: Decision = { envelopeId: null, split: null, confirmed: false, createRule: false };
 
 /** Whether the bank's text carries anything the cleaned-up name dropped. */
+/** Items listed under a row before the rest are counted; a big order shouldn't push the queue down a screen. */
+const ITEMS_SHOWN = 4;
+
 export function saysMore(row: QueueRow): boolean {
   const squeeze = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return squeeze(row.payeeRaw) !== squeeze(row.payeeDisplay);
@@ -462,6 +465,22 @@ export default function ReviewQueue({
                     "*" as a reference code, so GOOGLE*YOUTUBEPREMIUM and
                     GOOGLE*CLOUD both read "Google". */}
                 {saysMore(row) && <span className="queue-raw">{row.payeeRaw}</span>}
+                {/* What was bought, from Amazon's shipping email (CA-10). One
+                    line each, cut to the width: Amazon's names are keyword
+                    lists that say what the thing is in the first few words. */}
+                {row.items.length > 0 && (
+                  <span className="queue-items">
+                    {row.items.slice(0, ITEMS_SHOWN).map((item, index) => (
+                      <span key={index} title={item.name}>
+                        {item.quantity > 1 && `${item.quantity} × `}
+                        {item.name}
+                      </span>
+                    ))}
+                    {row.items.length > ITEMS_SHOWN && (
+                      <span className="muted">and {row.items.length - ITEMS_SHOWN} more</span>
+                    )}
+                  </span>
+                )}
                 {transferFor.get(row.id) && <span className="band medium">transfer?</span>}
                 {duplicateFor.get(row.id) && <span className="band medium">already here?</span>}
               </span>
