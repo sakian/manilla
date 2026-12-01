@@ -112,6 +112,22 @@ test('without an AI layer the pipeline still works', async () => {
   assert.equal(suggestion!.layer, 'none');
 });
 
+test('what was bought outweighs history, however hesitant the model is', async () => {
+  const ai = fakeAi({
+    'AMZN Mktp CA': { envelope: 'Gas', confidence: 0.3, layer: 'ai', reason: 'a fuel can', alternatives: [] },
+  });
+  const history = new HistoryIndex([txn('2025-08-01', 'AMZN Mktp CA', -2100, 'Household')]);
+  const charge = { date: '2025-09-01', payeeRaw: 'AMZN Mktp CA', amountCents: -2300 };
+  const categorizer = new Categorizer([], history, ai);
+
+  const [withItems] = await categorizer.suggestAll([{ ...charge, items: ['Jerry can, 20L'] }]);
+  assert.equal(withItems!.envelope, 'Gas');
+  assert.equal(withItems!.layer, 'ai');
+
+  const [payeeOnly] = await categorizer.suggestAll([charge]);
+  assert.equal(payeeOnly!.envelope, 'Household', 'without items, the more confident layer still wins');
+});
+
 test('weak history is kept when the model is weaker still', async () => {
   const ai = fakeAi({
     'BLUE DOOR COFFEE': { envelope: 'Gifts', confidence: 0.2, layer: 'ai', reason: 'a guess', alternatives: [] },
