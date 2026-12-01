@@ -140,12 +140,29 @@ function systemPrompt(envelopes: EnvelopeChoice[], examples: ExamplesByEnvelope)
   ].join('\n');
 }
 
+/**
+ * Amazon's item names run to two hundred characters of keywords, and the first
+ * few words say what the thing is. A long order is cut short rather than
+ * letting one row crowd out the rest of the batch.
+ */
+const ITEM_CHARS = 80;
+const ITEMS_SHOWN = 8;
+
+export function describeItems(items: string[]): string {
+  const shown = items
+    .slice(0, ITEMS_SHOWN)
+    .map((item) => (item.length > ITEM_CHARS ? `${item.slice(0, ITEM_CHARS).trimEnd()}…` : item));
+  const more = items.length - shown.length;
+  return shown.join('; ') + (more > 0 ? `; and ${more} more` : '');
+}
+
 function userPrompt(transactions: UnlabeledTransaction[]): string {
   return transactions
     .map((transaction, index) => {
       const { display } = normalizePayee(transaction.payeeRaw);
       const memo = transaction.memo ? ` | memo: ${transaction.memo}` : '';
-      return `${index}. ${display} | ${formatCents(transaction.amountCents)} | ${transaction.date}${memo}`;
+      const items = transaction.items?.length ? ` | bought: ${describeItems(transaction.items)}` : '';
+      return `${index}. ${display} | ${formatCents(transaction.amountCents)} | ${transaction.date}${memo}${items}`;
     })
     .join('\n');
 }
@@ -194,7 +211,9 @@ export class AiCategorizer {
     const pending: { position: number; transaction: UnlabeledTransaction }[] = [];
 
     transactions.forEach((transaction, position) => {
-      const cached = this.cache.get(normalizePayee(transaction.payeeRaw).key);
+      // What was bought is the point of asking, so the store's usual answer
+      // doesn't stand in for it.
+      const cached = transaction.items?.length ? undefined : this.cache.get(normalizePayee(transaction.payeeRaw).key);
       if (cached) out[position] = cached;
       else pending.push({ position, transaction });
     });
@@ -211,7 +230,13 @@ export class AiCategorizer {
         // not reach the model" would turn one bad minute into a permanent gap,
         // and caching an unsure answer is worse than not caching at all - see
         // CACHEABLE_CONFIDENCE.
-        if (suggestion.layer === 'ai' && suggestion.confidence >= CACHEABLE_CONFIDENCE) {
+        // Nor is an answer about one order: "a bird feeder is Garden"
+        // would otherwise become what every Amazon charge is.
+        if (
+          suggestion.layer === 'ai' &&
+          suggestion.confidence >= CACHEABLE_CONFIDENCE &&
+          !item.transaction.items?.length
+        ) {
           const key = normalizePayee(item.transaction.payeeRaw).key;
           this.cache.set(key, suggestion);
           this.fresh.set(key, suggestion);

@@ -656,3 +656,79 @@ export async function setTransactionEnvelopes(
     }
   });
 }
+
+export type BetterSuggestion = {
+  envelopeId: string;
+  layer: 'rule' | 'history' | 'ai';
+  confidence: number;
+  reason: string;
+  /** Put the money in the envelope too, as an import does from the medium band up (RQ-4). */
+  assign: boolean;
+};
+
+/**
+ * Replace the suggestion on a row still waiting for review, when something
+ * learned since the import makes a better one (CA-10: what was bought).
+ *
+ * Only while the row is as the import left it: still waiting, and its money
+ * either unassigned or in the envelope the old suggestion put it in. Anything
+ * else is someone's decision, and is left alone. Checked under a lock, so a
+ * review saved at the same moment wins rather than being quietly undone.
+ * Returns whether it changed anything.
+ */
+export async function replaceSuggestion(
+  db: Database,
+  transactionId: string,
+  previousEnvelopeId: string | null,
+  next: BetterSuggestion,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ status: transactions.status, kind: transactions.kind, amountCents: transactions.amountCents })
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .for('update');
+    if (row?.status !== 'pending_review' || row.kind !== 'spending') return false;
+
+    const [current] = await tx
+      .select({ envelopeId: suggestions.envelopeId })
+      .from(suggestions)
+      .where(eq(suggestions.transactionId, transactionId));
+    if ((current?.envelopeId ?? null) !== previousEnvelopeId) return false;
+
+    const lines = await tx
+      .select({ envelopeId: txnLines.envelopeId })
+      .from(txnLines)
+      .where(eq(txnLines.transactionId, transactionId));
+    const asImported = lines.length === 0 || (lines.length === 1 && lines[0]!.envelopeId === previousEnvelopeId);
+    if (!asImported) return false;
+
+    const [envelope] = await tx
+      .select({ archivedAt: envelopes.archivedAt })
+      .from(envelopes)
+      .where(eq(envelopes.id, next.envelopeId));
+    if (!envelope || envelope.archivedAt !== null) return false;
+
+    const values = {
+      envelopeId: next.envelopeId,
+      layer: next.layer,
+      confidence: next.confidence,
+      reason: next.reason,
+    };
+    await tx
+      .insert(suggestions)
+      .values({ transactionId, ...values })
+      .onConflictDoUpdate({ target: suggestions.transactionId, set: values });
+
+    await tx.delete(txnLines).where(eq(txnLines.transactionId, transactionId));
+    if (next.assign) {
+      await tx.insert(txnLines).values({
+        transactionId,
+        envelopeId: next.envelopeId,
+        amountCents: Number(row.amountCents),
+      });
+    }
+    await tx.update(transactions).set({ updatedAt: new Date() }).where(eq(transactions.id, transactionId));
+    return true;
+  });
+}

@@ -37,6 +37,7 @@ import {
 import { unusualCharges } from '../insights/insights.ts';
 import { listEnvelopes } from '../envelopes/manage.ts';
 import { anyoneListening, notifyMembers } from '../push/push.ts';
+import { matchAmazonShipments } from '../amazon/run.ts';
 
 /** Under a day, so a sync that ran at 6:05 is due again by 6:00 tomorrow. */
 const DUE_AFTER_MS = 20 * 60 * 60 * 1000;
@@ -139,6 +140,7 @@ export function syncAndTell(
     const outcomes: SyncOutcome[] = [];
     const after = new Map<string, LedgerAfterSync>();
     let ledgerCount = 0;
+    let synced = false;
     try {
       const home = homeDb();
       for (const kind of ['sync', 'overspent', 'unusual'] as const) telling ||= await anyoneListening(home, kind);
@@ -149,6 +151,7 @@ export function syncAndTell(
         const ids = await pick(db);
         // Most hours nothing is due, and then there is nothing to look at.
         if (ids.length === 0) continue;
+        synced = true;
         // A look before the sync, so afterwards it can say what the sync itself
         // did - the envelopes it took below zero, the income and the unusual
         // charges it brought in - rather than everything that is.
@@ -192,6 +195,8 @@ export function syncAndTell(
       // the server down with it.
       log(`bank sync failed: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // New charges may be ones a shipping email is already waiting for (CA-10).
+    if (synced) await matchAmazonShipments(log);
     // Whatever was synced before a failure is still worth saying.
     const notices = telling ? syncNotices(outcomes, after, { manyLedgers: ledgerCount > 1 }) : [];
     for (const notice of notices) {

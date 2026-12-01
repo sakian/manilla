@@ -24,6 +24,9 @@ import {
 } from '../../src/sync/shared.ts';
 import { decryptSecret, secretKeyFromEnv } from '../../src/sync/secret.ts';
 import { webhookUrlFromEnv } from '../../src/sync/webhook.ts';
+import { matchAmazonShipments } from '../../src/amazon/run.ts';
+
+const logLine = (line: string) => console.log(`[manilla] ${line}`);
 
 function failed(error: unknown): Failure {
   return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -122,6 +125,7 @@ export async function syncNowAction(connectionId: string): Promise<SyncNowResult
     const total = (field: 'added' | 'linked' | 'held' | 'earlier') =>
       reports.reduce((sum, { report }) => sum + report.accounts.reduce((inner, a) => inner + a[field], 0), 0);
     const error = reports.find(({ report }) => report.error)?.report.error;
+    await matchAmazonShipments(logLine);
     revalidatePath('/', 'layout');
     return {
       ok: true,
@@ -167,6 +171,7 @@ export async function syncAllAction(): Promise<
         else if (report.error) stopped = true;
       }
     }
+    await matchAmazonShipments(logLine);
     revalidatePath('/', 'layout');
     return { ok: true, added, held, notReady, loginNeeded, stopped };
   } catch (error) {

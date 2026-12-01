@@ -627,6 +627,63 @@ export const transactionMessages = pgTable(
   (table) => [index('transaction_messages_transaction_idx').on(table.transactionId, table.createdAt)],
 );
 
+/** One line of what was bought, as a shop's own record lists it. */
+export type PurchasedItem = { name: string; quantity: number; priceCents: number };
+
+/**
+ * What was bought, attached to the charge that paid for it (CA-10).
+ *
+ * The bank says `AMZN Mktp CA*5O3F50IB2` and an amount; this says it was a
+ * bird feeder. Shown under the payee in review, and sent to the model so it
+ * can place the charge by what was bought rather than by a store that sells
+ * everything. Kept apart from `memo`, which is only ever what the bank said.
+ *
+ * One per transaction. `source` and `reference` say where it came from (an
+ * Amazon order number, for now) so a second source can use the same table.
+ */
+export const purchaseItems = pgTable('purchase_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  transactionId: uuid('transaction_id')
+    .notNull()
+    .unique()
+    .references(() => transactions.id, { onDelete: 'cascade' }),
+  source: text('source', { enum: ['amazon'] }).notNull(),
+  reference: text('reference').notNull(),
+  items: jsonb('items').$type<PurchasedItem[]>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Amazon's shipping emails, as read (CA-10). Home database only: they belong
+ * to the household's Amazon account rather than to any one ledger, and which
+ * ledger a charge landed in is only known once it is matched.
+ *
+ * Amazon charges the card when a shipment leaves, for that shipment alone, so
+ * an order of nine things can be four charges. The shipping email's total is
+ * the one that matches a charge; the order confirmation's is not.
+ *
+ * `attached_*` say where the shipment went. No foreign key, since the
+ * transaction is in a ledger's database, not this one.
+ */
+export const amazonShipments = pgTable(
+  'amazon_shipments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Gmail's id for the email, so sending one twice changes nothing. */
+    messageId: text('message_id').notNull().unique(),
+    orderId: text('order_id').notNull(),
+    /** The local day the email was sent, which is the day Amazon charged. */
+    shippedOn: date('shipped_on').notNull(),
+    totalCents: cents('total_cents').notNull(),
+    items: jsonb('items').$type<PurchasedItem[]>().notNull(),
+    attachedLedger: text('attached_ledger'),
+    attachedTransactionId: uuid('attached_transaction_id'),
+    attachedAt: timestamp('attached_at', { withTimezone: true }),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('amazon_shipments_unattached_idx').on(table.attachedAt, table.shippedOn)],
+);
+
 /**
  * Where a person put a Notes conversation away (RQ-7): everything in it up to
  * `cleared_through`, the latest message when they cleared it. Not a flag, so a

@@ -12,8 +12,12 @@ export type LabeledTransaction = {
   memo?: string;
 };
 
-/** A transaction awaiting a suggestion: the same shape minus the answer. */
-export type UnlabeledTransaction = Omit<LabeledTransaction, 'envelope'>;
+/**
+ * A transaction awaiting a suggestion: the same shape minus the answer, plus
+ * what was bought when a shop's own record says (CA-10). Only the model reads
+ * `items`; rules and history go by payee and amount.
+ */
+export type UnlabeledTransaction = Omit<LabeledTransaction, 'envelope'> & { items?: string[] };
 
 export type Candidate = {
   envelope: string;

@@ -120,14 +120,16 @@ export default function AiPanel({
           <li>The merchant name as your bank wrote it, tidied up</li>
           <li>The amount and the date</li>
           <li>The memo, when the transaction has one</li>
+          <li>What was bought, for an Amazon charge matched to its shipping email</li>
           <li>Your envelope names, and a few merchants each already contains</li>
         </ul>
         <p className="muted">
-          Never a balance, never an account, never a note you wrote, and nothing from outside the
-          transaction itself. Worth
+          Never a balance, never an account and never a note you wrote. Worth
           knowing about the memo: it is whatever your bank wrote there, and banks write names into
           it &mdash; <em>E-TRANSFER FROM</em> someone, or the tail of an account number on a
           transfer. It is sent because it is often the only thing that says what a purchase was.
+          Item names say more about you than a store name does, and are sent for the same reason:
+          Amazon sells everything, so without them the model can only guess.
         </p>
         <p className="muted">
           One question per transaction, because the amount is what separates a snack from a tank of

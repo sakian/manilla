@@ -23,6 +23,8 @@ import {
   transactions,
   txnLines,
 } from '../../db/schema.ts';
+import type { PurchasedItem } from '../../db/schema.ts';
+import { itemsFor } from '../amazon/shipments.ts';
 import { bandOf, type Band } from '../categorize/pipeline.ts';
 import { cleanMessage, threadsFor, type Message } from '../transactions/thread.ts';
 import { normalizePayee } from '../categorize/normalize.ts';
@@ -43,6 +45,8 @@ export type QueueRow = {
   accountId: string;
   accountName: string;
   memo: string | null;
+  /** What was bought, from the shop's own record (CA-10): Amazon's shipping email. */
+  items: PurchasedItem[];
   envelopeId: string | null;
   envelopeName: string | null;
   confidence: number | null;
@@ -219,6 +223,10 @@ export async function pendingTransactions(
     db,
     rows.map((row) => row.id),
   );
+  const bought = await itemsFor(
+    db,
+    rows.map((row) => row.id),
+  );
 
   // Then by account, in the order the accounts screen lists them - ungrouped
   // last - so one statement's rows read together. After the limit rather than
@@ -248,6 +256,7 @@ export async function pendingTransactions(
     accountId: row.accountId,
     accountName: row.accountName,
     memo: row.memo,
+    items: bought.get(row.id) ?? [],
     envelopeId: row.envelopeId,
     envelopeName: row.envelopeName,
     confidence: row.confidence,

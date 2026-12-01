@@ -75,7 +75,9 @@ amount and recency together, and adding the model, measures 72.4%.
    highest-value addition would be importing Amazon order history, which alone
    would address 1,064 transactions — 14% of all spending. Supplementary imports
    were sketched for this and set aside: there is no clean, quick route to the
-   data ([#9](https://github.com/sakian/manilla/issues/9)).
+   data ([#9](https://github.com/sakian/manilla/issues/9)). Amazon's shipping
+   emails turned out to be one, since each says what a charge was for; CA-10
+   uses them. How much that moves the 25% hasn't been measured yet.
 
 ### One measurement that went the other way
 

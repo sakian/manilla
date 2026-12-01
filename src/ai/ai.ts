@@ -20,9 +20,10 @@
  *  - **A record of every call.** Tokens, cost and errors, so a month that looks
  *    expensive can be explained rather than just totalled.
  *
- * What is sent is payee text, amount, date, the memo when there is one, and the
- * envelope names. Never a balance, and nothing from outside the transaction
- * itself - but the memo is whatever the bank wrote, and banks write names and
+ * What is sent is payee text, amount, date, the memo when there is one, what
+ * was bought for an Amazon charge matched to its shipping email (CA-10), and
+ * the envelope names. Never a balance - but the memo is whatever the bank
+ * wrote, and banks write names and
  * partial account numbers into memos. It is sent anyway because on a line like
  * `AMZN Mktp CA*5O3F50IB2` it is often the only thing that says what was bought.
  * Claiming otherwise in the interface would be the actual problem (NF-5).
