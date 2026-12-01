@@ -8,7 +8,9 @@
  *
  * Only the model reads items, so with the AI layer off there is nothing to
  * gain and nothing is asked. A rule's suggestion is never replaced (rules are
- * what someone said), and neither is a more confident one.
+ * what someone said). The model's answer replaces the guess even when it is
+ * less sure, since the guess only knew the store; the band still decides
+ * whether money moves.
  */
 
 import { and, eq, inArray } from 'drizzle-orm';
@@ -72,7 +74,11 @@ export async function suggestFromItems(
   let changed = 0;
   for (const [position, row] of asking.entries()) {
     const answer = answers[position];
-    if (!answer?.envelope || answer.confidence <= (row.confidence ?? 0)) continue;
+    if (!answer?.envelope) continue;
+    // A history answer is the same guess as before, so only a surer one counts.
+    const surer = answer.confidence > (row.confidence ?? 0);
+    const better = answer.layer === 'ai' ? surer || answer.envelope !== row.envelopeId : surer;
+    if (!better) continue;
     const replaced = await replaceSuggestion(db, row.id, row.envelopeId ?? null, {
       envelopeId: answer.envelope,
       layer: answer.layer === 'none' ? 'history' : answer.layer,

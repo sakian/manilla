@@ -157,10 +157,11 @@ describe(
         assert.deepEqual(await linesOf(id), []);
       });
 
-      test('a less confident answer changes nothing', async () => {
+      test("the model's answer replaces a store-only guess even when it is less sure", async () => {
         const { id, changed } = await attached(0.2);
-        assert.equal(changed, 0);
-        assert.equal((await suggestionOf(id)).envelopeId, envelopes.groceriesId);
+        assert.equal(changed, 1);
+        assert.equal((await suggestionOf(id)).envelopeId, envelopes.gasId);
+        assert.deepEqual(await linesOf(id), [], 'low band, so no money moves');
       });
 
       test("an envelope someone chose isn't overridden", async () => {

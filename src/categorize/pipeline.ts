@@ -125,9 +125,13 @@ export class Categorizer {
     needsAi.forEach((item, index) => {
       const fromAi = suggestions[index] ?? NO_SUGGESTION;
       // Keep whichever layer is more confident; history that nearly cleared the
-      // threshold should not be thrown away for a hesitant model answer.
+      // threshold should not be thrown away for a hesitant model answer. Except
+      // when the model knows what was bought (CA-10): history only knows the
+      // store, and on Amazon's past charges it beat a hesitant model answer 19
+      // times and was wrong in 18 of them.
+      const knowsItems = (item.transaction.items?.length ?? 0) > 0;
       out[item.position] =
-        fromAi.envelope !== null && fromAi.confidence >= item.fallback.confidence
+        fromAi.envelope !== null && (knowsItems || fromAi.confidence >= item.fallback.confidence)
           ? fromAi
           : item.fallback.envelope
             ? item.fallback

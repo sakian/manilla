@@ -77,7 +77,12 @@ amount and recency together, and adding the model, measures 72.4%.
    were sketched for this and set aside: there is no clean, quick route to the
    data ([#9](https://github.com/sakian/manilla/issues/9)). Amazon's shipping
    emails turned out to be one, since each says what a charge was for; CA-10
-   uses them. How much that moves the 25% hasn't been measured yet.
+   uses them. Measured on 133 reviewed Amazon charges matched to their emails
+   (December 2026, history limited to what came before each charge): the
+   pipeline went from 47% right with the payee alone to 66% with item names,
+   once the model's answer was preferred over history for a charge with items
+   (history beat a hesitant model answer 19 times and was wrong in 18). Every
+   answer at 0.7 or above was right (32 of them), where the payee alone gave none.
 
 ### One measurement that went the other way
 
