@@ -181,8 +181,42 @@ describe('pairing a shipment with its charge', () => {
     ]);
   });
 
-  test('two shipments of the same amount that week match neither charge', () => {
-    assert.deepEqual(pairShipments([shipment('s1'), shipment('s2', 1234, '2026-12-01')], [charge('c1'), charge('c2', '2026-12-02')]), []);
+  test('two shipments of the same amount that week go on the charges closest to them', () => {
+    assert.deepEqual(pairShipments([shipment('s1'), shipment('s2', 1234, '2026-12-01')], [charge('c2', '2026-12-02'), charge('c1')]), [
+      { shipmentId: 's1', ledger: 'home', transactionId: 'c1' },
+      { shipmentId: 's2', ledger: 'home', transactionId: 'c2' },
+    ]);
+  });
+
+  test('two different things shipped and charged the same day match neither charge', () => {
+    const one = { ...shipment('s1'), items: [{ name: 'Wall bumpers', quantity: 1, priceCents: 1234 }] };
+    const other = { ...shipment('s2'), items: [{ name: 'Bed stoppers', quantity: 1, priceCents: 1234 }] };
+    assert.deepEqual(pairShipments([one, other], [charge('c1'), charge('c2')]), []);
+  });
+
+  test('a shipment with one charge left for it lets the other take the rest', () => {
+    // s2 can only be c2, so s1 is c1 even though it could have been either.
+    assert.deepEqual(pairShipments([shipment('s1'), shipment('s2', 1234, '2026-12-03')], [charge('c1'), charge('c2', '2026-12-05')]), [
+      { shipmentId: 's1', ledger: 'home', transactionId: 'c1' },
+      { shipmentId: 's2', ledger: 'home', transactionId: 'c2' },
+    ]);
+  });
+
+  test('a chain of the same amount pairs each with the charge the next day', () => {
+    const boxes = [{ name: 'Boxes', quantity: 1, priceCents: 5310 }];
+    const shipments = [
+      { ...shipment('a1', 5310, '2026-10-14'), items: boxes },
+      { ...shipment('a2', 5310, '2026-10-14'), items: boxes },
+      { ...shipment('b1', 5310, '2026-10-18'), items: boxes },
+      { ...shipment('b2', 5310, '2026-10-18'), items: boxes },
+      { ...shipment('s', 5310, '2026-10-22'), items: [{ name: 'Sticker paper', quantity: 1, priceCents: 5310 }] },
+    ];
+    const charges = ['15a', '15b', '19a', '19b', '23'].map((id) => charge(id, `2026-10-${id.slice(0, 2)}`, -5310));
+    const got = new Map(pairShipments(shipments, charges).map((pair) => [pair.shipmentId, pair.transactionId]));
+    assert.equal(got.size, 5);
+    assert.deepEqual([got.get('a1'), got.get('a2')].sort(), ['15a', '15b']);
+    assert.deepEqual([got.get('b1'), got.get('b2')].sort(), ['19a', '19b']);
+    assert.equal(got.get('s'), '23');
   });
 
   test('one shipment with two charges it could be is left alone', () => {
@@ -206,9 +240,12 @@ describe('pairing a shipment with its charge', () => {
     ]);
 
     const hose = [{ name: 'Garden hose', quantity: 1, priceCents: 1234 }];
-    assert.deepEqual(pairShipments([twice[0]!, { ...twice[1]!, items: hose }], [charge('c1'), charge('c2', '2026-12-02')]), [], 'different items');
+    // Shipped the same day and charged the same day: either way round is as close.
+    const sameDay = [{ ...shipment('s1'), items: soap }, { ...shipment('s2'), items: soap }];
+    assert.equal(pairShipments(sameDay, [charge('c1'), charge('c2')]).length, 2, 'same items');
+    assert.deepEqual(pairShipments([sameDay[0]!, { ...sameDay[1]!, items: hose }], [charge('c1'), charge('c2')]), [], 'different items');
+    assert.deepEqual(pairShipments(sameDay.map(({ items, ...rest }) => rest), [charge('c1'), charge('c2')]), [], 'items unknown');
     assert.deepEqual(pairShipments(twice, [charge('c1'), charge('c2', '2026-12-02'), charge('c3', '2026-12-01')]), [], 'a third charge');
-    assert.deepEqual(pairShipments(twice.map(({ items, ...rest }) => rest), [charge('c1'), charge('c2', '2026-12-02')]), [], 'items unknown');
   });
 
   test("the day it was bought counts over the day it posted", () => {
