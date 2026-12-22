@@ -38,6 +38,16 @@ export function monthPace(today: string): number {
 }
 
 /**
+ * What the envelope had this month, shown on its card in place of the plan.
+ * The balance is this less what was spent, which the plan alone did not
+ * explain: a carry-over, a transfer, or a month funded before the plan changed
+ * all made the balance look wrong against "planned".
+ */
+export function hadThisMonth(figures: { spentCents: number; balanceCents: number }): number {
+  return figures.spentCents + figures.balanceCents;
+}
+
+/**
  * The bar for one envelope, or null until there is something to draw: nothing
  * spent this month, and not overspent.
  *
@@ -54,7 +64,7 @@ export function envelopeProgress(
   pace: number,
 ): Progress | null {
   const { spentCents, balanceCents } = figures;
-  const availableCents = spentCents + balanceCents;
+  const availableCents = hadThisMonth(figures);
   const overspent = balanceCents < 0;
 
   if (spentCents <= 0 && !overspent) return null;

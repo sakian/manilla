@@ -20,7 +20,8 @@
  * made every card busier for an action that needs a dialog anyway, and that
  * dialog asks which envelope regardless.
  *
- * A card is two lines: the name with its balance, then what it planned and spent.
+ * A card is two lines: the name with its balance, then what it had this month
+ * and what it spent, so the balance is one subtraction away.
  * The balance is what anyone opens this screen for, so it shares the line with
  * the name rather than sitting in a third column. Clicking anywhere on the card
  * opens the envelope's transactions: on a phone as a page of their own, and on a
@@ -46,7 +47,7 @@ import { useCallback, useMemo, useState, useTransition, type ReactNode } from 'r
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { FundingPlan } from '../src/budget/budget.ts';
-import { envelopeProgress, type Progress } from '../src/budget/progress.ts';
+import { envelopeProgress, hadThisMonth, type Progress } from '../src/budget/progress.ts';
 import type { ManagedGroup } from '../src/envelopes/manage.ts';
 import { Hint } from './Hint.tsx';
 import { Split, usePaneLink } from './Split.tsx';
@@ -240,9 +241,11 @@ export default function HomeScreen({
             Envelopes{' '}
             <Hint label="What these figures mean">
               An envelope&rsquo;s balance is everything that has ever gone into it or come out of
-              it, so it carries over from one month to the next. Planned and spent are
-              for {monthLabel} only. Press Edit to rename envelopes, move them to another group,
-              archive them or set their planned amounts. You can reorder groups there too.
+              it, so it carries over from one month to the next. &ldquo;Had&rdquo; is what it
+              had to spend in {monthLabel}: what carried over, plus what was added or moved in,
+              less anything moved out. The balance is what it had less what it spent. The planned
+              amount for each envelope is under Edit. Press Edit to rename envelopes, move them to another group,
+              archive them or change their planned amounts. You can reorder groups there too.
               Envelopes are always listed alphabetically within their group. In edit mode, each
               envelope also shows what it has actually cost, as a monthly average over the past year
               and as last month&rsquo;s total. Tick &ldquo;may go below zero&rdquo; for an envelope
@@ -440,6 +443,18 @@ export default function HomeScreen({
                             to it is a guess. */}
                         <Spend cents={figure?.averageSpentCents ?? 0} label="avg/mo" />
                         <Spend cents={figure?.lastMonthSpentCents ?? 0} label={lastMonthLabel} />
+                      </>
+                    ) : figure && !envelope.isUnallocated ? (
+                      <>
+                        {/* Had, not planned, so the balance is these two
+                            subtracted: a plan says nothing of a carry-over or a
+                            transfer, and "planned $2,500, spent $1,715, have
+                            $1,233" read as a mistake. The plan is under Edit. */}
+                        <span className="figure">
+                          <span className="figure-label">had</span>{' '}
+                          {formatMoney(hadThisMonth({ spentCents: figure.spentCents, balanceCents: envelope.balanceCents }))}
+                        </span>
+                        <Spend cents={figure.spentCents} />
                       </>
                     ) : figure ? (
                       <>
