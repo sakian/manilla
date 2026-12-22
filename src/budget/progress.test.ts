@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { envelopeProgress, monthPace } from './progress.ts';
+import { envelopeProgress, hadThisMonth, monthPace } from './progress.ts';
 
 test('the pace is the share of the month gone by the end of today', () => {
   assert.equal(monthPace('2026-09-10'), 10 / 30);
@@ -65,4 +65,11 @@ test('refunds beyond spending are nothing spent, and draw no bar', () => {
 test('overspent with nothing spent this month - moved out, say - still says so', () => {
   const moved = envelopeProgress({ spentCents: 0, balanceCents: -3000 }, 0.5)!;
   assert.deepEqual([moved.share, moved.overspent], [1, true]);
+});
+
+test('what an envelope had is what it spent plus what is left, whatever the plan was', () => {
+  // $198.80 carried over and $2,750 added, of which $1,715.52 is spent.
+  assert.equal(hadThisMonth({ spentCents: 171552, balanceCents: 123328 }), 294880);
+  assert.equal(hadThisMonth({ spentCents: 65798, balanceCents: -17334 }), 48464, 'overspent');
+  assert.equal(hadThisMonth({ spentCents: 0, balanceCents: 20000 }), 20000, 'nothing spent yet');
 });
