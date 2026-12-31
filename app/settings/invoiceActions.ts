@@ -12,21 +12,16 @@ import { actAs } from '../../src/audit/actor.ts';
 import { readInvoiceExport } from '../../src/invoices/format.ts';
 import {
   SplitSettingsError,
-  hasInvoices,
-  importInvoices,
-  lastFundingDay,
   parseSplitSettings,
   readSplitSettings,
   saveSplitSettings,
   settlePayments,
 } from '../../src/invoices/store.ts';
+import { MAX_BYTES, importExport, pullInvoices } from '../../src/invoices/pull.ts';
 import { matchInvoicePayments } from '../../src/invoices/run.ts';
-import { formatMoney } from '../../src/money.ts';
 
 export type InvoiceActionResult = { ok: true; message: string; warnings?: string[] } | { ok: false; error: string };
 
-/** An export is a few hundred kilobytes; this is room for years of invoices. */
-const MAX_BYTES = 5 * 1024 * 1024;
 
 function log(line: string): void {
   console.log(`[manilla] ${line}`);
@@ -62,39 +57,19 @@ export async function importInvoicesAction(form: FormData): Promise<InvoiceActio
   const read = readInvoiceExport(await file.text());
   if (!read.ok) return { ok: false, error: read.reason };
 
-  const home = homeDb();
-  const settings = await readSplitSettings(home);
-  if (!settings) return { ok: false, error: 'Set up how income is split first, so Manilla knows which ledger the deposits are in.' };
-
-  // The first import's payments up to the last funding were split by hand at
-  // the time; only what came in after that is offered.
-  const first = !(await hasInvoices(home));
-  const settleBefore = first ? await lastFundingDay(connectionFor((await ledgerFor(settings.ledger)).database)) : null;
-
-  const result = await importInvoices(home, read.export, { settleBefore });
-  await matchInvoicePayments(log);
+  const outcome = await importExport(homeDb(), read, log);
   revalidatePath('/', 'layout');
+  if (!outcome.ok) return outcome;
+  return { ok: true, message: outcome.message, ...(outcome.warnings.length > 0 ? { warnings: outcome.warnings } : {}) };
+}
 
-  const warnings = [
-    ...read.refused.map((entry) => `Invoice ${entry.number} wasn’t imported: ${entry.reason}.`),
-    ...result.removedSplit.map(
-      (entry) =>
-        `A ${formatMoney(entry.amountCents)} payment on invoice ${entry.number} was removed in Quire after it was split. ` +
-        'The money it moved is still in the envelopes; move it back by hand if that was a mistake.',
-    ),
-  ];
-  const parts = [
-    `${result.invoices} ${result.invoices === 1 ? 'invoice' : 'invoices'}`,
-    `${result.newPayments} new ${result.newPayments === 1 ? 'payment' : 'payments'}`,
-    ...(result.removedPayments > 0 ? [`${result.removedPayments} removed`] : []),
-  ];
-  return {
-    ok: true,
-    message:
-      `Imported ${parts.join(', ')}.` +
-      (first && settleBefore ? ` Payments up to ${settleBefore}, your last funding, are counted as already split.` : ''),
-    ...(warnings.length > 0 ? { warnings } : {}),
-  };
+/** Fetch from Quire now rather than waiting for the hour (Settings, Fetch now). */
+export async function pullInvoicesNowAction(): Promise<InvoiceActionResult> {
+  actAs(await requireUser());
+  const status = await pullInvoices(log);
+  revalidatePath('/', 'layout');
+  if (!status) return { ok: false, error: 'Set QUIRE_INVOICES_URL and QUIRE_EXPORT_TOKEN on the server first.' };
+  return status.ok ? { ok: true, message: status.message } : { ok: false, error: status.message };
 }
 
 /** Leave a payment out of the split for good, e.g. one already split by hand. */

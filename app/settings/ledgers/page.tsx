@@ -10,6 +10,7 @@ import LedgersPanel from '../LedgersPanel.tsx';
 import BankFeedsPanel from '../BankFeedsPanel.tsx';
 import InvoicesPanel from '../InvoicesPanel.tsx';
 import ExpensesPanel from '../ExpensesPanel.tsx';
+import { quireSourceFromEnv, readPullStatus } from '../../../src/invoices/pull.ts';
 import { readExpenseSettings } from '../../../src/expenses/feed.ts';
 import { expenseTokenFromEnv } from '../../../src/expenses/run.ts';
 import { homeDb } from '../../../db/client.ts';
@@ -53,9 +54,10 @@ export default async function LedgerSettings() {
     ),
   ]);
   const home = homeDb();
-  const [splitSettings, expenseSettings, invoices, outstanding, ledgerEnvelopes] = await Promise.all([
+  const [splitSettings, expenseSettings, pullStatus, invoices, outstanding, ledgerEnvelopes] = await Promise.all([
     readSplitSettings(home),
     readExpenseSettings(home),
+    readPullStatus(home),
     invoiceCount(home),
     outstandingInvoices(home, localToday()),
     // Live envelopes in every ledger, for choosing where each part of a split goes.
@@ -110,7 +112,13 @@ export default async function LedgerSettings() {
         missing={['PLAID_CLIENT_ID', 'PLAID_SECRET', 'MANILLA_SECRET_KEY'].filter((name) => !process.env[name])}
       />
 
-      <InvoicesPanel ledgers={ledgerEnvelopes} settings={splitSettings} invoiceCount={invoices} outstanding={outstanding} />
+      <InvoicesPanel
+        ledgers={ledgerEnvelopes}
+        settings={splitSettings}
+        invoiceCount={invoices}
+        outstanding={outstanding}
+        pull={{ configured: quireSourceFromEnv() !== null, status: pullStatus }}
+      />
 
       <ExpensesPanel
         ledgers={ledgerEnvelopes}

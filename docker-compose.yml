@@ -142,6 +142,10 @@ services:
       # What Quire pulls the work expenses feed with (FR-40). Unset leaves only
       # the download in Settings.
       MANILLA_EXPENSE_TOKEN: ${MANILLA_EXPENSE_TOKEN:-}
+      # Where Quire's invoice export is, and its token (FR-39). Unset, invoices
+      # are uploaded in Settings.
+      QUIRE_INVOICES_URL: ${QUIRE_INVOICES_URL:-}
+      QUIRE_EXPORT_TOKEN: ${QUIRE_EXPORT_TOKEN:-}
     healthcheck:
       test: ['CMD-SHELL', 'node -e "fetch(\"http://127.0.0.1:3000/api/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
       interval: 30s
