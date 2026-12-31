@@ -68,6 +68,8 @@ async function startBankSync(production: boolean): Promise<void> {
   if (!production || !process.env.DATABASE_URL) return;
   const { startDailySync } = await import('./src/sync/schedule.ts');
   startDailySync((line) => console.log(`[manilla] ${line}`));
+  const { startInvoicePull } = await import('./src/invoices/pull.ts');
+  startInvoicePull((line) => console.log(`[manilla] ${line}`));
 }
 
 /**

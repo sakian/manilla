@@ -16,7 +16,8 @@ import { centsFromInput, inputFromCents } from '../../src/amount.ts';
 import { formatMoney } from '../../src/money.ts';
 import { displayDate } from '../../src/budget/month.ts';
 import { Hint } from '../Hint.tsx';
-import { importInvoicesAction, saveSplitSettingsAction } from './invoiceActions.ts';
+import { importInvoicesAction, pullInvoicesNowAction, saveSplitSettingsAction } from './invoiceActions.ts';
+import type { PullStatus } from '../../src/invoices/pull.ts';
 
 export type LedgerEnvelopes = { key: string; name: string; envelopes: { id: string; name: string; groupName: string }[] };
 
@@ -49,16 +50,28 @@ function formFrom(settings: SplitSettings | null, ledgers: LedgerEnvelopes[]): F
   };
 }
 
+function fetchedAgo(iso: string): string {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 2) return 'just now';
+  if (minutes < 90) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 36) return `${hours} hours ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
 export default function InvoicesPanel({
   ledgers,
   settings,
   invoiceCount,
   outstanding,
+  pull,
 }: {
   ledgers: LedgerEnvelopes[];
   settings: SplitSettings | null;
   invoiceCount: number;
   outstanding: OutstandingInvoice[];
+  /** Whether Quire's export is fetched every hour, and how the last fetch went. */
+  pull: { configured: boolean; status: PullStatus | null };
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -125,6 +138,20 @@ export default function InvoicesPanel({
     });
   }, [router]);
 
+  const fetchNow = useCallback(() => {
+    setError(null);
+    setNote(null);
+    setWarnings([]);
+    startTransition(async () => {
+      const result = await pullInvoicesNowAction();
+      if (!result.ok) setError(result.error);
+      else {
+        setNote(result.message);
+        router.refresh();
+      }
+    });
+  }, [router]);
+
   const select = (field: keyof Form, label: string, optional = false) => (
     <label className="field">
       <span>{label}</span>
@@ -144,7 +171,9 @@ export default function InvoicesPanel({
       <h3>
         Invoices from Quire{' '}
         <Hint label="How invoices are used">
-          Upload the invoice export from Quire (Reports, Invoice export, Download JSON). Each client
+          Manilla fetches invoices from Quire every hour once QUIRE_INVOICES_URL and QUIRE_EXPORT_TOKEN
+          are set on the server; otherwise, upload the invoice export from Quire (Reports, Invoice
+          export, Download JSON). Each client
           payment is matched to the deposit that brought it in, and the Fund dialog in the business&rsquo;s
           ledger then offers to split it: the sales tax in the payment, as the invoice charged it, then
           income tax as a share of the rest, then expenses as a share of what is left after that, with a
@@ -195,8 +224,19 @@ export default function InvoicesPanel({
         <p className="muted">
           {invoiceCount === 0
             ? 'No invoices imported yet.'
-            : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} imported. Import a newer export to bring in new payments.`}
+            : `${invoiceCount} ${invoiceCount === 1 ? 'invoice' : 'invoices'} imported.`}{' '}
+          {pull.configured
+            ? pull.status
+              ? `Fetched from Quire every hour, last ${fetchedAgo(pull.status.at)}${pull.status.ok ? '.' : ', and that failed.'}`
+              : 'Fetched from Quire every hour.'
+            : 'Import a newer export to bring in new payments.'}
         </p>
+        {pull.configured && pull.status && !pull.status.ok && <p className="budget-warning">{pull.status.message}</p>}
+        {pull.configured && (
+          <button onClick={fetchNow} disabled={pending || !settings}>
+            Fetch now
+          </button>
+        )}
         <input ref={file} type="file" accept="application/json,.json" disabled={pending || !settings} aria-label="Invoice export from Quire" />
         <button onClick={upload} disabled={pending || !settings}>
           Import
