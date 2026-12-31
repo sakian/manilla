@@ -8,6 +8,11 @@ import { fedElsewhere, feedKey } from '../../../src/sync/shared.ts';
 import SettingsHead from '../SettingsHead.tsx';
 import LedgersPanel from '../LedgersPanel.tsx';
 import BankFeedsPanel from '../BankFeedsPanel.tsx';
+import InvoicesPanel from '../InvoicesPanel.tsx';
+import { homeDb } from '../../../db/client.ts';
+import { listEnvelopes } from '../../../src/envelopes/manage.ts';
+import { localToday } from '../../../src/budget/month.ts';
+import { invoiceCount, outstandingInvoices, readSplitSettings } from '../../../src/invoices/store.ts';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +47,24 @@ export default async function LedgerSettings() {
       handles.find((ledger) => ledger.key === current.key)!,
       handles,
       bankConnections.map((bank) => bank.itemId),
+    ),
+  ]);
+  const home = homeDb();
+  const [splitSettings, invoices, outstanding, ledgerEnvelopes] = await Promise.all([
+    readSplitSettings(home),
+    invoiceCount(home),
+    outstandingInvoices(home, localToday()),
+    // Live envelopes in every ledger, for choosing where each part of a split goes.
+    Promise.all(
+      handles.map(async (ledger) => ({
+        key: ledger.key,
+        name: ledger.name,
+        envelopes: (await listEnvelopes(ledger.db))
+          .flatMap((group) => group.envelopes)
+          .filter((envelope) => !envelope.isUnallocated && envelope.archivedAt === null)
+          .map(({ id, name }) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      })),
     ),
   ]);
   const openFirst = [
@@ -82,6 +105,8 @@ export default async function LedgerSettings() {
         ledgers={openFirst}
         missing={['PLAID_CLIENT_ID', 'PLAID_SECRET', 'MANILLA_SECRET_KEY'].filter((name) => !process.env[name])}
       />
+
+      <InvoicesPanel ledgers={ledgerEnvelopes} settings={splitSettings} invoiceCount={invoices} outstanding={outstanding} />
     </>
   );
 }
