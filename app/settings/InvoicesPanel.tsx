@@ -18,7 +18,7 @@ import { displayDate } from '../../src/budget/month.ts';
 import { Hint } from '../Hint.tsx';
 import { importInvoicesAction, saveSplitSettingsAction } from './invoiceActions.ts';
 
-export type LedgerEnvelopes = { key: string; name: string; envelopes: { id: string; name: string }[] };
+export type LedgerEnvelopes = { key: string; name: string; envelopes: { id: string; name: string; groupName: string }[] };
 
 type Form = {
   ledger: string;

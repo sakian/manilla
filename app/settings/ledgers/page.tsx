@@ -9,6 +9,9 @@ import SettingsHead from '../SettingsHead.tsx';
 import LedgersPanel from '../LedgersPanel.tsx';
 import BankFeedsPanel from '../BankFeedsPanel.tsx';
 import InvoicesPanel from '../InvoicesPanel.tsx';
+import ExpensesPanel from '../ExpensesPanel.tsx';
+import { readExpenseSettings } from '../../../src/expenses/feed.ts';
+import { expenseTokenFromEnv } from '../../../src/expenses/run.ts';
 import { homeDb } from '../../../db/client.ts';
 import { listEnvelopes } from '../../../src/envelopes/manage.ts';
 import { localToday } from '../../../src/budget/month.ts';
@@ -50,8 +53,9 @@ export default async function LedgerSettings() {
     ),
   ]);
   const home = homeDb();
-  const [splitSettings, invoices, outstanding, ledgerEnvelopes] = await Promise.all([
+  const [splitSettings, expenseSettings, invoices, outstanding, ledgerEnvelopes] = await Promise.all([
     readSplitSettings(home),
+    readExpenseSettings(home),
     invoiceCount(home),
     outstandingInvoices(home, localToday()),
     // Live envelopes in every ledger, for choosing where each part of a split goes.
@@ -62,8 +66,8 @@ export default async function LedgerSettings() {
         envelopes: (await listEnvelopes(ledger.db))
           .flatMap((group) => group.envelopes)
           .filter((envelope) => !envelope.isUnallocated && envelope.archivedAt === null)
-          .map(({ id, name }) => ({ id, name }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
+          .map(({ id, name, groupName }) => ({ id, name, groupName }))
+          .sort((a, b) => a.name.localeCompare(b.name) || a.groupName.localeCompare(b.groupName)),
       })),
     ),
   ]);
@@ -107,6 +111,13 @@ export default async function LedgerSettings() {
       />
 
       <InvoicesPanel ledgers={ledgerEnvelopes} settings={splitSettings} invoiceCount={invoices} outstanding={outstanding} />
+
+      <ExpensesPanel
+        ledgers={ledgerEnvelopes}
+        settings={expenseSettings}
+        defaultFromDay={`${localToday().slice(0, 4)}-01-01`}
+        tokenSet={expenseTokenFromEnv() !== null}
+      />
     </>
   );
 }

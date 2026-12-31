@@ -16,11 +16,13 @@ import { SESSION_COOKIE } from './src/auth/cookie.ts';
 /**
  * Reachable without a session: signing in, the container health check, Plaid's
  * webhooks - checked by Plaid's signature inside the route instead - the Gmail
- * script's Amazon emails, checked by a shared secret inside the route, and, in
+ * script's Amazon emails, checked by a shared secret inside the route, the work
+ * expenses feed Quire pulls, checked by its token inside the route and refused
+ * there over Funnel, and, in
  * development only, guarded inside the route itself, the CA certificate a phone
  * needs before it will do passkeys over a LAN certificate at all.
  */
-const PUBLIC_PATHS = ['/login', '/api/health', '/api/dev-ca', '/api/plaid/webhook', '/api/amazon/emails'];
+const PUBLIC_PATHS = ['/login', '/api/health', '/api/dev-ca', '/api/plaid/webhook', '/api/amazon/emails', '/api/export/expenses'];
 
 /**
  * The app's own face: the logo, the icons, the manifest.

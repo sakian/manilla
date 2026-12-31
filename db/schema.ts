@@ -738,6 +738,29 @@ export const invoicePayments = pgTable(
 );
 
 /**
+ * What the work expenses export has said about each expense (FR-40), so a
+ * reader asking for changes since a time can be told about an expense that
+ * has gone: deleted, merged into its bank copy, or moved out of the work
+ * envelope. Home database only, beside the setting that says which envelopes
+ * are work expenses.
+ *
+ * `id` is the transaction and envelope together, not the line: lines are
+ * rewritten whenever a transaction is recategorized, and an expense that kept
+ * changing id would read as one removed and another added.
+ */
+export const expenseFeed = pgTable(
+  'expense_feed',
+  {
+    id: text('id').primaryKey(),
+    ledger: text('ledger').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+  },
+  (table) => [index('expense_feed_updated_idx').on(table.updatedAt)],
+);
+
+/**
  * Where a person put a Notes conversation away (RQ-7): everything in it up to
  * `cleared_through`, the latest message when they cleared it. Not a flag, so a
  * reply written afterwards brings it back without anyone remembering to.

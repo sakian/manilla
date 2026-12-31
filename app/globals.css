@@ -3909,3 +3909,30 @@ details[open] > summary > .group-summary::before {
   grid-column: 1 / -1;
   font-size: 12.5px;
 }
+
+/* The chosen work envelopes, each with a way to take it off the list. */
+.expense-chosen {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.expense-chosen li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.expense-chosen button {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+.expense-add select,
+.expense-from input {
+  width: 100%;
+  max-width: 320px;
+}
