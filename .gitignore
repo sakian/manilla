@@ -3,8 +3,18 @@ dist/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+# Secrets, and every copy of them: an editor's swap file (.env.swp), a backup
+# (.env.bak, .env~) or another environment's file holds the same passwords and
+# tokens. Only the example, which has none, is tracked.
 .env
-.env.local
+.env.*
+!.env.example
+
+# Editor swap and backup files, which can be a copy of any file here.
+*.sw[a-p]
+.*.sw[a-p]
+*~
+*.bak
 
 # Real financial exports never get committed.
 data/private/*
