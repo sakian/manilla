@@ -18,6 +18,7 @@ import { and, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Database } from '../../db/client.ts';
 import { accounts, appSettings, envelopes, expenseFeed, purchaseItems, transactions, txnLines } from '../../db/schema.ts';
 import { normalizePayee } from '../categorize/normalize.ts';
+import { addDays } from '../budget/month.ts';
 
 export const FORMAT = 'manilla-expenses';
 export const VERSION = 1;
@@ -44,6 +45,12 @@ export type Expense = {
   memo: string;
   items: { name: string; quantity: number; priceCents: number }[];
   reviewed: boolean;
+  /**
+   * `transfer` is money moved in from the household's own accounts, such as
+   * the business paying back what it owes, so it is neither an expense nor a
+   * refund. Readers that predate this field treat its absence as `expense`.
+   */
+  kind: 'expense' | 'transfer';
 };
 
 export type FeedEntry = Expense & { updatedAt: string; removed: boolean; removedAt: string | null };
@@ -115,6 +122,8 @@ export async function currentExpenses(
       memo: transactions.memo,
       status: transactions.status,
       account: accounts.name,
+      accountKind: accounts.kind,
+      payeeKey: transactions.payeeKey,
       amountCents: sql<string>`sum(${txnLines.amountCents})`,
     })
     .from(txnLines)
@@ -137,6 +146,8 @@ export async function currentExpenses(
       transactions.memo,
       transactions.status,
       accounts.name,
+      accounts.kind,
+      transactions.payeeKey,
     );
 
   const ids = [...new Set(rows.map((row) => row.transactionId))];
@@ -148,8 +159,8 @@ export async function currentExpenses(
     : [];
   const itemsOf = new Map(items.map((row) => [row.transactionId, row.items]));
 
-  return rows
-    .map((row): Expense => ({
+  const expenses = rows
+    .map((row) => ({
       id: `${row.transactionId}:${row.envelopeId}`,
       day: row.purchasedOn ?? row.date,
       postedDay: row.date,
@@ -157,7 +168,7 @@ export async function currentExpenses(
       supplier: normalizePayee(row.payeeRaw).display,
       // Spending is negative in the ledger; an expense is a positive amount.
       amountCents: -Number(row.amountCents),
-      currency: 'CAD',
+      currency: 'CAD' as const,
       account: row.account,
       memo: row.memo ?? '',
       items: (itemsOf.get(row.transactionId) ?? []).map((item) => ({
@@ -166,9 +177,48 @@ export async function currentExpenses(
         priceCents: item.priceCents,
       })),
       reviewed: row.status === 'confirmed',
+      payeeKey: row.payeeKey,
+      onCard: row.accountKind === 'credit_card',
     }))
-    .filter((expense) => expense.amountCents !== 0)
+    .filter((expense) => expense.amountCents !== 0);
+
+  return expenses
+    .map(({ payeeKey, onCard, ...expense }): Expense => ({
+      ...expense,
+      kind: kindOf({ ...expense, payeeKey, onCard }, expenses),
+    }))
     .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
+}
+
+/** How far back a refund can be from the purchase it refunds. */
+const REFUND_DAYS = 120;
+
+type Classifiable = { id: string; day: string; amountCents: number; payeeKey: string; onCard: boolean };
+
+/**
+ * Whether money coming into a work envelope is a refund or a transfer in.
+ *
+ * Spending is always an expense. Money in is a refund when it pays back an
+ * earlier work expense from the same payee, no larger than it, within
+ * `REFUND_DAYS`. Otherwise it goes by where it landed: a card credit is a
+ * refund (card payments aren't in envelopes), and money arriving in chequing
+ * or savings is a transfer in, since that's how the business pays back what
+ * it owes. Matching first means a refund that lands in chequing by e-transfer
+ * is still a refund when the purchase was a work expense.
+ */
+export function kindOf(item: Classifiable, all: Classifiable[]): Expense['kind'] {
+  if (item.amountCents > 0) return 'expense';
+  const earliest = addDays(item.day, -REFUND_DAYS);
+  const refunds = all.some(
+    (other) =>
+      other.id !== item.id &&
+      other.amountCents >= -item.amountCents &&
+      other.payeeKey === item.payeeKey &&
+      other.day <= item.day &&
+      other.day >= earliest,
+  );
+  if (refunds || item.onCard) return 'expense';
+  return 'transfer';
 }
 
 // ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import { purchaseItems } from '../../db/schema.ts';
 import { openAccount, recordTransaction } from '../ledger/ledger.ts';
 import { closeDb, databaseAvailable, seedEnvelopes, setupTestDb, truncateAll, type Fixture } from '../ledger/testdb.ts';
 import { recategorize } from '../queue/queue.ts';
-import { currentExpenses, parseExpenseSettings, readFeed, refreshFeed, retireLedgers, ExpenseSettingsError } from './feed.ts';
+import { currentExpenses, kindOf, parseExpenseSettings, readFeed, refreshFeed, retireLedgers, ExpenseSettingsError } from './feed.ts';
 import { expenseTokenFromEnv } from './run.ts';
 
 describe('the expense feed settings and token', () => {
@@ -22,6 +22,38 @@ describe('the expense feed settings and token', () => {
     assert.equal(expenseTokenFromEnv({}), null);
     assert.equal(expenseTokenFromEnv({ MANILLA_EXPENSE_TOKEN: 'short' }), null);
     assert.equal(expenseTokenFromEnv({ MANILLA_EXPENSE_TOKEN: ` ${'a'.repeat(40)} ` }), 'a'.repeat(40));
+  });
+});
+
+describe('telling a refund from a transfer in', () => {
+  const item = (id: string, day: string, amountCents: number, payeeKey: string, onCard = false) => ({ id, day, amountCents, payeeKey, onCard });
+  const bought = item('a', '2026-03-01', 5000, 'AMZN MKTP', true);
+
+  test('spending is an expense', () => {
+    assert.equal(kindOf(bought, [bought]), 'expense');
+  });
+
+  test('money in that pays back an earlier work expense is a refund, wherever it lands', () => {
+    const partial = item('b', '2026-03-20', -2000, 'AMZN MKTP');
+    assert.equal(kindOf(partial, [bought, partial]), 'expense');
+  });
+
+  test('a refund has to be from the same payee, no larger, and not too long after', () => {
+    for (const other of [
+      item('b', '2026-03-20', -2000, 'TFR-FR'),
+      item('b', '2026-03-20', -6000, 'AMZN MKTP'),
+      item('b', '2026-08-01', -2000, 'AMZN MKTP'),
+      item('b', '2026-02-20', -2000, 'AMZN MKTP'),
+    ]) {
+      assert.equal(kindOf(other, [bought, other]), 'transfer', JSON.stringify(other));
+    }
+  });
+
+  test('otherwise a card credit is a refund and money into chequing is a transfer in', () => {
+    const credit = item('b', '2026-03-20', -2000, 'SOMEWHERE', true);
+    const tfr = item('c', '2026-03-20', -72258, 'TFR-FR');
+    assert.equal(kindOf(credit, [credit]), 'expense');
+    assert.equal(kindOf(tfr, [tfr]), 'transfer');
   });
 });
 
@@ -90,11 +122,11 @@ describe(
 
       const expenses = await currentExpenses(db, work(), '2026-01-01');
       assert.deepEqual(
-        expenses.map((expense) => [expense.amountCents, expense.reviewed, expense.items.length]),
+        expenses.map((expense) => [expense.amountCents, expense.reviewed, expense.items.length, expense.kind]),
         [
-          [21261, false, 0],
-          [6000, true, 1],
-          [-1500, false, 0],
+          [21261, false, 0, 'expense'],
+          [6000, true, 1, 'expense'],
+          [-1500, false, 0, 'expense'],
         ],
         'its part of the split, the refund negative, nothing before the day',
       );
