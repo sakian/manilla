@@ -72,7 +72,7 @@ import {
   type EnvelopeChoice,
 } from './envelopes/MoveMoney.tsx';
 import { setPlannedAction } from './budget/actions.ts';
-import FundEnvelopes from './budget/FundEnvelopes.tsx';
+import FundEnvelopes, { type InvoiceFunding } from './budget/FundEnvelopes.tsx';
 import { formatMoney } from '../src/money.ts';
 
 export type MonthFigures = Record<
@@ -98,6 +98,7 @@ export default function HomeScreen({
   month,
   pace,
   funding,
+  invoices,
   notices,
   pane,
 }: {
@@ -110,6 +111,8 @@ export default function HomeScreen({
   /** The share of this month gone, for each bar's pace marker (VW-2). */
   pace: number;
   funding: FundingPlan;
+  /** Client payments waiting to be split in Fund, in the business's ledger (FR-39). */
+  invoices?: InvoiceFunding | null;
   /** The notices list, rendered on the server and slotted in under the heading. */
   notices?: ReactNode;
   /** The transactions beside the list on a wide screen, rendered on the server (#35). */
@@ -641,6 +644,7 @@ export default function HomeScreen({
           month={month}
           label={monthLabel}
           funding={funding}
+          invoices={invoices ?? null}
           onClose={overlay.close}
         />
       )}

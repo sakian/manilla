@@ -2697,6 +2697,64 @@ details[open] > summary > .group-summary::before {
 }
 
 /*
+ * Client payments waiting to be split (FR-39), above the envelope rows they
+ * fill. Each is a line of name and amount, with what it splits into under it.
+ */
+.fund-invoices {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.fund-invoices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.fund-invoices-head button,
+.fund-invoice-skip {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+
+.fund-invoice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+
+.fund-invoice-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fund-invoice-meta {
+  display: block;
+  font-size: 12.5px;
+}
+
+.fund-invoice-parts {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  padding-left: 26px;
+}
+
+.fund-invoices-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+/*
  * Written narrow-first, and widened by a min-width query rather than narrowed by
  * a max-width one. The five-column version used to be the base rule and sat
  * *after* the phone override in the file, so it quietly won on a phone and pushed
@@ -3786,4 +3844,68 @@ details[open] > summary > .group-summary::before {
 
 .balance-chart-table table {
   margin-top: 6px;
+}
+
+/* --- Invoices from Quire (FR-39) ------------------------------------------ */
+
+/* One column on a phone, two where there is room: label above each box. */
+.invoice-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 16px;
+}
+
+@media (min-width: 640px) {
+  .invoice-settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.invoice-settings select,
+.invoice-settings input {
+  width: 100%;
+}
+
+.invoice-actions {
+  margin-bottom: 16px;
+}
+
+.invoice-import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.invoice-import p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.invoice-outstanding {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.invoice-outstanding h4 {
+  margin: 0 0 6px;
+}
+
+.invoice-owed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 6px 0;
+}
+
+.invoice-owed .tag {
+  margin-left: 6px;
+}
+
+.invoice-owed-of {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
 }

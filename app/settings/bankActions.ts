@@ -25,6 +25,7 @@ import {
 import { decryptSecret, secretKeyFromEnv } from '../../src/sync/secret.ts';
 import { webhookUrlFromEnv } from '../../src/sync/webhook.ts';
 import { matchAmazonShipments } from '../../src/amazon/run.ts';
+import { matchInvoicePayments } from '../../src/invoices/run.ts';
 
 const logLine = (line: string) => console.log(`[manilla] ${line}`);
 
@@ -126,6 +127,7 @@ export async function syncNowAction(connectionId: string): Promise<SyncNowResult
       reports.reduce((sum, { report }) => sum + report.accounts.reduce((inner, a) => inner + a[field], 0), 0);
     const error = reports.find(({ report }) => report.error)?.report.error;
     await matchAmazonShipments(logLine);
+    await matchInvoicePayments(logLine);
     revalidatePath('/', 'layout');
     return {
       ok: true,
@@ -172,6 +174,7 @@ export async function syncAllAction(): Promise<
       }
     }
     await matchAmazonShipments(logLine);
+    await matchInvoicePayments(logLine);
     revalidatePath('/', 'layout');
     return { ok: true, added, held, notReady, loginNeeded, stopped };
   } catch (error) {

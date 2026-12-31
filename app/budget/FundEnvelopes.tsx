@@ -39,10 +39,14 @@
 import { useCallback, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { FundingPlan } from '../../src/budget/budget.ts';
+import { splitPayments, type SplitSettings } from '../../src/invoices/split.ts';
+import type { OfferedPayment } from '../../src/invoices/store.ts';
+import { skipInvoicePaymentAction } from '../settings/invoiceActions.ts';
 import { AmountError, centsFromInput, inputFromCents } from '../../src/amount.ts';
 import { Hint } from '../Hint.tsx';
 import { fundEnvelopesAction } from './actions.ts';
 import { formatMoney } from '../../src/money.ts';
+import { displayDate } from '../../src/budget/month.ts';
 
 type Mode = 'add' | 'target';
 
@@ -60,15 +64,20 @@ function moveFor(mode: Mode, typed: string, balanceCents: number): number {
   return mode === 'add' ? value : value - balanceCents;
 }
 
+export type InvoiceFunding = { payments: OfferedPayment[]; settings: SplitSettings };
+
 export default function FundEnvelopes({
   month,
   label,
   funding,
+  invoices,
   onClose,
 }: {
   month: string;
   label: string;
   funding: FundingPlan;
+  /** Client payments waiting to be split, when this is the business's ledger (FR-39). */
+  invoices?: InvoiceFunding | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -81,6 +90,32 @@ export default function FundEnvelopes({
    */
   const [modes, setModes] = useState<Record<string, Mode>>({});
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  /** Which payments the split includes; all of them to start with. */
+  const [left, setLeft] = useState<Set<string>>(new Set());
+  /** The payments the last "Fill from invoices" used, marked split on Apply. */
+  const [filledFrom, setFilledFrom] = useState<string[]>([]);
+
+  const offered = useMemo(() => invoices?.payments ?? [], [invoices]);
+  const chosen = useMemo(() => offered.filter((payment) => !left.has(payment.id)), [offered, left]);
+  /**
+   * What large expenses has had this month already, so a second funding in a
+   * month doesn't take its monthly amount again.
+   */
+  const largeAlready = useMemo(() => {
+    const id = invoices?.settings.largeExpensesEnvelopeId;
+    return funding.lines.find((line) => line.envelopeId === id)?.alreadyAllocatedCents ?? 0;
+  }, [funding.lines, invoices]);
+  const split = useMemo(
+    () =>
+      invoices && chosen.length > 0
+        ? splitPayments(
+            chosen.map((payment) => ({ id: payment.id, amountCents: payment.amountCents, salesTaxCents: payment.salesTaxCents })),
+            invoices.settings,
+            largeAlready,
+          )
+        : null,
+    [chosen, invoices, largeAlready],
+  );
 
   const planned = useMemo(
     () => funding.lines.filter((line) => line.proposedCents !== 0),
@@ -104,6 +139,38 @@ export default function FundEnvelopes({
       return next;
     });
   }, [planned]);
+
+  /**
+   * The split goes in as amounts to add, replacing whatever those rows had.
+   * Other rows are left alone, so a plan filled first and a split filled after
+   * can sit side by side.
+   */
+  const fillFromInvoices = useCallback(() => {
+    if (!split) return;
+    setAmounts((current) => ({
+      ...current,
+      ...Object.fromEntries([...split.byEnvelope].map(([envelopeId, cents]) => [envelopeId, inputFromCents(cents)])),
+    }));
+    setModes((current) => {
+      const next = { ...current };
+      for (const envelopeId of split.byEnvelope.keys()) delete next[envelopeId];
+      return next;
+    });
+    setFilledFrom(split.payments.map((payment) => payment.id));
+  }, [split]);
+
+  const skip = useCallback(
+    (paymentId: string) => {
+      setError(null);
+      startTransition(async () => {
+        const result = await skipInvoicePaymentAction(paymentId);
+        if (!result.ok) setError(result.error);
+        setFilledFrom((current) => current.filter((id) => id !== paymentId));
+        router.refresh();
+      });
+    },
+    [router],
+  );
 
   const modeOf = useCallback((envelopeId: string) => modes[envelopeId] ?? 'add', [modes]);
 
@@ -169,7 +236,7 @@ export default function FundEnvelopes({
     }
 
     startTransition(async () => {
-      const result = await fundEnvelopesAction(month, lines);
+      const result = await fundEnvelopesAction(month, lines, filledFrom);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -177,7 +244,7 @@ export default function FundEnvelopes({
       onClose();
       router.refresh();
     });
-  }, [amounts, funding.lines, modeOf, month, onClose, router]);
+  }, [amounts, filledFrom, funding.lines, modeOf, month, onClose, router]);
 
   return (
     <div className="picker-backdrop" onClick={onClose}>
@@ -239,6 +306,67 @@ export default function FundEnvelopes({
                 ? `The amount for ${moves.bad[0]} cannot be read, so it is not counted above.`
                 : `${moves.bad.length} amounts cannot be read, so they are not counted above.`}
             </p>
+          )}
+
+          {invoices && offered.length > 0 && (
+            <section className="fund-invoices" aria-label="Client payments to split">
+              <div className="fund-invoices-head">
+                <strong>Client payments to split</strong>
+                <button
+                  type="button"
+                  onClick={fillFromInvoices}
+                  disabled={pending || !split}
+                  title="Put the split of the ticked payments into their envelopes"
+                >
+                  Fill from invoices
+                </button>
+              </div>
+              {offered.map((payment) => {
+                const parts = split?.payments.find((entry) => entry.id === payment.id);
+                const included = !left.has(payment.id);
+                return (
+                  <div key={payment.id} className="fund-invoice">
+                    <label className="fund-invoice-name">
+                      <input
+                        type="checkbox"
+                        checked={included}
+                        disabled={pending}
+                        onChange={() =>
+                          setLeft((current) => {
+                            const next = new Set(current);
+                            if (next.has(payment.id)) next.delete(payment.id);
+                            else next.add(payment.id);
+                            return next;
+                          })
+                        }
+                      />
+                      <span>
+                        {payment.clientName}
+                        <span className="muted fund-invoice-meta">
+                          {payment.invoiceNumber} · {displayDate(payment.day)}
+                        </span>
+                      </span>
+                    </label>
+                    <span className="money">{formatMoney(payment.amountCents)}</span>
+                    <button type="button" className="fund-invoice-skip" onClick={() => skip(payment.id)} disabled={pending}>
+                      Skip
+                    </button>
+                    {parts && (
+                      <span className="fund-invoice-parts muted">
+                        {payment.taxNames.join(' + ') || 'sales tax'} {formatMoney(parts.salesTaxCents)} · income tax{' '}
+                        {formatMoney(parts.incomeTaxCents)} · expenses {formatMoney(parts.expensesCents)} · pay{' '}
+                        {formatMoney(parts.remainderCents)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+              {split && split.largeExpensesCents > 0 && (
+                <p className="muted fund-invoices-note">
+                  {formatMoney(split.largeExpensesCents)} of the expenses goes to large expenses for this month.
+                </p>
+              )}
+            </section>
           )}
 
           <div className="budget-table">

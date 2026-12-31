@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
-import { ledgerDb } from './ledger.ts';
+import { currentLedger, ledgerDb } from './ledger.ts';
+import { offeredPayments, readSplitSettings } from '../src/invoices/store.ts';
 import { budgetMonth, fundingFromBudget } from '../src/budget/budget.ts';
 import { addMonths, currentMonth, localToday, monthLabel, shortMonthLabel } from '../src/budget/month.ts';
 import { monthPace } from '../src/budget/progress.ts';
@@ -24,7 +25,7 @@ export default async function Home(props: {
   const connection = await ledgerDb();
   const month = currentMonth();
 
-  const [groups, budget, report] = await Promise.all([
+  const [groups, budget, report, invoices] = await Promise.all([
     listEnvelopes(connection, { includeArchived: true }),
     budgetMonth(connection, month),
     attention(connection, month, {
@@ -32,6 +33,7 @@ export default async function Home(props: {
       aiKeyRejectedSince: () => aiKeyRejectedSince(homeDb()),
       viewer: await reviewViewer(session),
     }),
+    invoiceFunding(),
   ]);
 
   const figures: MonthFigures = {};
@@ -56,6 +58,7 @@ export default async function Home(props: {
       monthLabel={monthLabel(month)}
       lastMonthLabel={shortMonthLabel(addMonths(month, -1))}
       funding={fundingFromBudget(budget)}
+      invoices={invoices}
       notices={<Notices report={report} />}
       // Streamed, so the envelopes are not held up by the list beside them.
       pane={
@@ -65,4 +68,12 @@ export default async function Home(props: {
       }
     />
   );
+}
+
+/** Client payments to split, when the open ledger is the business's (FR-39). */
+async function invoiceFunding() {
+  const home = homeDb();
+  const [settings, ledger] = await Promise.all([readSplitSettings(home), currentLedger()]);
+  if (!settings || settings.ledger !== ledger.key) return null;
+  return { settings, payments: await offeredPayments(home, ledger.key) };
 }

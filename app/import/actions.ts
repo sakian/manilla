@@ -35,6 +35,7 @@ import { inArray } from 'drizzle-orm';
 import { requireUser } from '../auth.ts';
 import { actAs } from '../../src/audit/actor.ts';
 import { matchAmazonShipments } from '../../src/amazon/run.ts';
+import { matchInvoicePayments } from '../../src/invoices/run.ts';
 
 export type Failure = { ok: false; error: string };
 
@@ -281,6 +282,7 @@ export async function commitImportAction(
       ...(meta.filename ? { filename: meta.filename } : {}),
     });
     await matchAmazonShipments((line) => console.log(`[manilla] ${line}`));
+    await matchInvoicePayments((line) => console.log(`[manilla] ${line}`));
 
     refreshed();
     return { ok: true, ...result };

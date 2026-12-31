@@ -9,7 +9,9 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { ledgerDb } from '../ledger.ts';
+import { currentLedger, ledgerDb } from '../ledger.ts';
+import { homeDb } from '../../db/client.ts';
+import { settlePayments, waitingPayments } from '../../src/invoices/store.ts';
 import {
   fundEnvelopes,
   reverseAllocation,
@@ -54,6 +56,8 @@ export async function setPlannedAction(
 export async function fundEnvelopesAction(
   month: string,
   lines: { envelopeId: string; amount: string }[],
+  /** Client payments this funding splits (FR-39), so they aren't offered again. */
+  paymentIds: string[] = [],
 ): Promise<ActionResult> {
   try {
     actAs(await requireUser());
@@ -65,7 +69,20 @@ export async function fundEnvelopesAction(
       return { ok: false, error: 'Nothing to fund: every amount in the preview was zero.' };
     }
 
-    const result = await fundEnvelopes(await ledgerDb(), assertMonth(month), amounts);
+    // Checked before anything moves: a payment split in another tab since the
+    // dialog opened would otherwise be split twice.
+    const home = homeDb();
+    const payments = paymentIds.length > 0 ? await waitingPayments(home, (await currentLedger()).key, paymentIds) : [];
+    if (payments.length !== paymentIds.length) {
+      return { ok: false, error: 'Some of those payments have been split already. Close this and open Fund again.' };
+    }
+
+    const result = await fundEnvelopes(await ledgerDb(), assertMonth(month), amounts, {
+      ...(payments.length > 0
+        ? { note: `Split of ${payments.map((payment) => `${payment.clientName} ${payment.invoiceNumber}`).join(', ')}` }
+        : {}),
+    });
+    await settlePayments(home, paymentIds, 'split');
     refreshed();
 
     const total = (result.totalCents / 100).toFixed(2);

@@ -12,7 +12,7 @@ export type SettingsGroup = { slug: string; title: string; summary: string };
 export const SETTINGS_GROUPS = [
   { slug: 'you', title: 'You', summary: 'Notifications, appearance, passkeys and this session' },
   { slug: 'household', title: 'Household', summary: 'Who can sign in, and every change to that' },
-  { slug: 'ledgers', title: 'Ledgers and banks', summary: 'Your ledgers, and the bank feeds into them' },
+  { slug: 'ledgers', title: 'Ledgers and banks', summary: 'Your ledgers, the bank feeds into them, and invoices' },
   { slug: 'sorting', title: 'Sorting transactions', summary: 'Rules, and categorizing with AI' },
   { slug: 'data', title: 'Your data', summary: 'Bring in a history, export or erase, and the version' },
 ] as const satisfies SettingsGroup[];

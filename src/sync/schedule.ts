@@ -38,6 +38,7 @@ import { unusualCharges } from '../insights/insights.ts';
 import { listEnvelopes } from '../envelopes/manage.ts';
 import { anyoneListening, notifyMembers } from '../push/push.ts';
 import { matchAmazonShipments } from '../amazon/run.ts';
+import { matchInvoicePayments } from '../invoices/run.ts';
 
 /** Under a day, so a sync that ran at 6:05 is due again by 6:00 tomorrow. */
 const DUE_AFTER_MS = 20 * 60 * 60 * 1000;
@@ -197,6 +198,8 @@ export function syncAndTell(
     }
     // New charges may be ones a shipping email is already waiting for (CA-10).
     if (synced) await matchAmazonShipments(log);
+    // And new deposits may be client payments an invoice import is waiting for (FR-39).
+    if (synced) await matchInvoicePayments(log);
     // Whatever was synced before a failure is still worth saying.
     const notices = telling ? syncNotices(outcomes, after, { manyLedgers: ledgerCount > 1 }) : [];
     for (const notice of notices) {

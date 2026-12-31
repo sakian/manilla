@@ -685,6 +685,59 @@ export const amazonShipments = pgTable(
 );
 
 /**
+ * Invoices from Quire, the business's bookkeeping app (FR-39). Home database
+ * only, like Amazon's shipments: they belong to the business rather than to a
+ * ledger, and which ledger a payment landed in is only known once it is
+ * matched. The ids are Quire's, so importing the same export again changes
+ * nothing.
+ */
+export const invoices = pgTable('invoices', {
+  id: uuid('id').primaryKey(),
+  number: text('number').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on'),
+  status: text('status', { enum: ['outstanding', 'overdue', 'paid', 'void'] }).notNull(),
+  currency: text('currency').notNull(),
+  subtotalCents: cents('subtotal_cents').notNull(),
+  totalCents: cents('total_cents').notNull(),
+  taxes: jsonb('taxes').$type<{ name: string; ratePpm: number; taxableCents: number; amountCents: number }[]>().notNull(),
+  importedAt: timestamp('imported_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A client's payment against an invoice, as Quire recorded it, and the deposit
+ * it was matched to. `sales_tax_cents` is the payment's share of the invoice's
+ * tax, which Quire works out so the two apps agree on it.
+ *
+ * `settled_*` say the payment has been dealt with: split by the Fund dialog,
+ * skipped by hand, or already received before invoices were first imported.
+ * Only a matched payment that isn't settled is offered for splitting.
+ */
+export const invoicePayments = pgTable(
+  'invoice_payments',
+  {
+    id: uuid('id').primaryKey(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    amountCents: cents('amount_cents').notNull(),
+    method: text('method').notNull().default(''),
+    note: text('note').notNull().default(''),
+    salesTaxCents: cents('sales_tax_cents').notNull(),
+    taxes: jsonb('taxes').$type<{ name: string; amountCents: number }[]>().notNull(),
+    attachedLedger: text('attached_ledger'),
+    attachedTransactionId: uuid('attached_transaction_id'),
+    attachedAt: timestamp('attached_at', { withTimezone: true }),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    settledHow: text('settled_how', { enum: ['split', 'skipped', 'before-import'] }),
+  },
+  (table) => [index('invoice_payments_invoice_idx').on(table.invoiceId)],
+);
+
+/**
  * Where a person put a Notes conversation away (RQ-7): everything in it up to
  * `cleared_through`, the latest message when they cleared it. Not a flag, so a
  * reply written afterwards brings it back without anyone remembering to.
