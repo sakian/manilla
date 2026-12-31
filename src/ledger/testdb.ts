@@ -108,7 +108,7 @@ export async function truncateAll(db: Database): Promise<void> {
       sessions, credentials, recovery_codes, webauthn_challenges, users,
       app_settings, ai_calls, ai_suggestion_cache, ledgers, audit_log,
       sync_held_rows, bank_feed_accounts, bank_connections, push_subscriptions,
-      purchase_items, amazon_shipments, invoice_payments, invoices
+      purchase_items, amazon_shipments, invoice_payments, invoices, expense_feed
     restart identity cascade
   `);
 }
